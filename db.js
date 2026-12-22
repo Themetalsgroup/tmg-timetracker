@@ -36,6 +36,7 @@ export const setCache = (key, val) => run("cache", "readwrite", (s) => s.put(val
 export const delCache = (key) => run("cache", "readwrite", (s) => s.delete(key));
 
 export const addOutbox = (rec) => run("outbox", "readwrite", (s) => s.add({ ...rec, createdAt: Date.now() }));
+export const putOutbox = (rec) => run("outbox", "readwrite", (s) => s.put(rec));
 export const allOutbox = () => run("outbox", "readonly", (s) => s.getAll());
 export const deleteOutbox = (id) => run("outbox", "readwrite", (s) => s.delete(id));
 export const countOutbox = () => run("outbox", "readonly", (s) => s.count());

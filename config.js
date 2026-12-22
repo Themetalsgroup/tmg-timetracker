@@ -5,35 +5,40 @@ export const CONFIG = {
   // --- Microsoft 365 sign-in (from Entra "App registrations") ---
   clientId: "24df039c-58b0-40c3-98b0-568c3ca30acb",
   tenantId: "5f2ce972-43b9-44ba-8097-6cbcdd4de03e",
-  scopes: ["User.Read", "Files.ReadWrite"],
+  // Files.ReadWrite only reaches the signed-in user's own OneDrive. The workbook lives on
+  // the TMG SharePoint site, so the .All (delegated) scope is needed. It still only opens
+  // files the signed-in person already has access to.
+  scopes: ["User.Read", "Files.ReadWrite.All"],
 
-  // --- Master workbook, relative to the signed-in user's OneDrive for Business root ---
-  // The drive root IS the "Documents" library, so the leading /Documents/ below is the
-  // real folder nested inside it — matching .../personal/<user>/Documents/Documents/1_Scheduling/.
-  workbookPath: "/Documents/1_Scheduling/TMG_Time_Tracker_v2 1.xlsx",
+  // --- Master workbook on the TMG SharePoint site (moved from OneDrive Dec 2026) ---
+  // driveId = the site's Documents library; the path is relative to that library's root.
+  driveId: "b!-s2q6MRRO0qMGwlWQkx0vGSdh8sEgZxGsXwzUSLPobY92n1K0d51RaXMsIhPoa9t",
+  workbookPath: "/1_Scheduling/TMG_Time_Tracker_v2 1.xlsx",
 
   // --- Sheet names + the row ceilings baked into the workbook's formulas ---
-  sheets: { timeLog: "Time Log", calendar: "Calendar", projects: "Projects" },
-  timeLogMaxRow: 1003, // Invoice Export + formula range stop here — never write past it
-  calendarMaxRow: 204,
+  sheets: { timeLog: "Time Log", calendar: "Calendar", projects: "Projects", lists: "Lists" },
+  timeLogMaxRow: 1000, // the TimeLog table and its formulas stop here — never write past it
+  calendarMaxRow: 203,
 
-  // Task types — mirrors the workbook's Task Type validation list on Time Log!D exactly,
-  // in workbook order.
-  //
-  // These MUST match the workbook string-for-string. Graph PATCH bypasses Excel's data
-  // validation, so a value that isn't on this list writes silently and lands invalid.
-  // "NDT" was one such value: the workbook has no such entry, only the two Level rows —
-  // and the Rates sheet keys NOVA's $140/$200 split on "NDT Level II" / "NDT Level III",
-  // so a bare "NDT" would also miss the rate lookup.
+  // Who is logging. Keyed by the part of the sign-in address before the @. The values must
+  // match the Employees list on the workbook's Lists sheet. Someone not listed here can
+  // still use the app: they pick their name from the dropdown.
+  employeeByLogin: { cpennington: "Chuck", afletcher: "Ashley" },
+
+  // Office time. Picking this project or task turns Billable off.
+  adminProject: "Admin",
+  adminTask: "Admin (Nonbillable)",
+
+  // FALLBACKS ONLY, used until the first sync. The live lists come from the workbook's
+  // Lists sheet (A = task types, C = employees), so add new ones there, not here.
+  // Graph PATCH bypasses Excel's data validation, so these must match it exactly.
+  employees: ["Chuck", "Ashley"],
   taskTypes: [
-    "UT", "VT", "MT", "PT",
-    "Shop Inspection", "Field Inspection", "Reinspection",
-    "WQT", "WPS/PQR", "Consulting",
-    "Structural Framing", "Bolting", "Skidmore",
-    "Anchor Bolts", "Anchor Proof-Load", "Shear Studs", "Decking",
-    "Drone/UAV", "Coatings",
-    "NDT Level II", "NDT Level III",
-    "Travel", "Office", "Training", "Other",
+    "UT", "VT", "MT", "Shop Inspection", "Field Inspection", "WQT", "WPS/PQR", "Consulting",
+    "Structural Framing", "Bolting", "Bolt Testing - Skidmore", "Reinspection",
+    "Anchor Bolts", "Shear Studs", "Decking", "Drone/UAV", "Anchor Proof-Load", "PT",
+    "Coatings", "GPR", "Travel", "Office", "Training", "Other",
+    "NDT Level II", "NDT Level III", "Project Management", "Admin (Nonbillable)",
   ],
 };
 

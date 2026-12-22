@@ -2,8 +2,8 @@
 import { CONFIG, isConfigured, SAMPLE_PROJECTS } from "./config.js";
 import * as db from "./db.js";
 import { todayISO, serialToISO, dateToSerial } from "./models.js";
-import { initAuth, getAccount, signIn, signOut } from "./auth.js";
-import { flushOutbox, refreshProjects, recentTimeLog, setBillable, setReportSubmitted, fetchUpcoming } from "./sync.js";
+import { initAuth, getAccount, signIn, signOut, signedInEmployee, redirectError } from "./auth.js";
+import { flushOutbox, refreshProjects, refreshLists, recentTimeLog, setBillable, setReportSubmitted, fetchUpcoming } from "./sync.js";
 
 const $ = (s, r = document) => r.querySelector(s);
 const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
@@ -20,6 +20,7 @@ function el(tag, attrs = {}, ...kids) {
 }
 
 let PROJECTS = [];
+let LISTS = { taskTypes: CONFIG.taskTypes, employees: CONFIG.employees };
 let PENDING = 0;
 let AUTH_READY = false;
 let SYNCING = false;
@@ -28,6 +29,7 @@ let SYNC_ERR = "";
 async function boot() {
   PENDING = await db.countOutbox();
   PROJECTS = (await db.getCache("projects")) || (isConfigured() ? [] : SAMPLE_PROJECTS);
+  LISTS = (await db.getCache("lists")) || LISTS;
   wireTabs();
   renderBanner();
   renderLog();
@@ -46,9 +48,13 @@ async function boot() {
       await initAuth();
       AUTH_READY = true;
       renderBanner();
-      if (getAccount()) runSync(); // pull projects + flush anything queued
+      setDefaultEmployee();
+      // After a refused sign-in, wait for a tap. Retrying by itself would loop.
+      if (redirectError) { SYNC_ERR = friendly(redirectError); renderBanner(); }
+      else if (getAccount()) runSync(); // pull projects + flush anything queued
     } catch (e) {
       console.error("auth init failed", e);
+      AUTH_READY = false;
       SYNC_ERR = "Sign-in unavailable";
       renderBanner();
     }
@@ -74,8 +80,9 @@ function renderBanner() {
   const account = AUTH_READY ? getAccount() : null;
   let msg, cls = "warn", action = null;
   if (!isConfigured()) msg = "Demo mode — Microsoft not set up";
+  else if (!AUTH_READY && SYNC_ERR) { msg = SYNC_ERR; cls = "err"; }
   else if (!AUTH_READY) msg = navigator.onLine ? "Starting…" : "Offline — entries are saved on device";
-  else if (!account) { msg = "Not signed in"; action = { label: "Sign in", fn: doSignIn }; }
+  else if (!account) { msg = SYNC_ERR || "Not signed in"; action = { label: "Sign in", fn: doSignIn }; }
   else if (SYNCING) msg = "Syncing…";
   else if (SYNC_ERR) { msg = SYNC_ERR; cls = "err"; if (navigator.onLine) action = { label: "Retry", fn: doSync }; }
   else if (!navigator.onLine) msg = PENDING ? `Offline · ${PENDING} waiting` : "Offline — saved on device";
@@ -98,7 +105,8 @@ async function runSync() {
   try {
     await flushOutbox();
     PROJECTS = await refreshProjects();
-    updateProjectSelects();
+    LISTS = await refreshLists();
+    updateSelects();
     await fetchUpcoming().catch(() => {});
     renderUpcoming();
   } catch (e) {
@@ -112,6 +120,8 @@ async function runSync() {
 function friendly(e) {
   const m = e && e.message ? e.message : String(e);
   if (/401|InteractionRequired|Not signed in/i.test(m)) return "Tap Sign in to reconnect";
+  if (/AADSTS(65001|65004|90094|90095)|consent|access_denied/i.test(m)) return "Chuck has to approve the app first";
+  if (/Graph 403/.test(m)) return "No access to the 1_Scheduling folder";
   if (/423|locked/i.test(m)) return "File is open on the computer — will retry";
   return m;
 }
@@ -123,18 +133,44 @@ const projectOptions = () => [
   el("option", { value: "" }, PROJECTS.length ? "Select project…" : "Sign in to load projects"),
   ...PROJECTS.map((p) => el("option", { value: p.name }, p.name)),
 ];
-const taskOptions = () => CONFIG.taskTypes.map((t) => el("option", { value: t }, t));
+const taskOptions = () => LISTS.taskTypes.map((t) => el("option", { value: t }, t));
+const employeeOptions = () => [
+  el("option", { value: "" }, "Select name…"),
+  ...LISTS.employees.map((n) => el("option", { value: n }, n)),
+];
 const field = (label, control) =>
   el("label", { class: "field" }, el("span", { class: "field-label" }, label), control);
 
-function updateProjectSelects() {
-  for (const id of ["#lt-project", "#sc-project"]) {
+function setDefaultEmployee() {
+  const sel = $("#lt-employee");
+  if (sel && !sel.value) sel.value = signedInEmployee();
+}
+
+// Admin project <-> admin task go together, and neither is ever billable.
+function applyAdmin(e) {
+  const project = $("#lt-project"), task = $("#lt-task"), bill = $("#lt-billable");
+  const wasAdmin = bill.disabled;
+  if (e.target === project && project.value === CONFIG.adminProject) task.value = CONFIG.adminTask;
+  if (e.target === project && project.value !== CONFIG.adminProject && task.value === CONFIG.adminTask) task.selectedIndex = 0;
+  const admin = project.value === CONFIG.adminProject || task.value === CONFIG.adminTask;
+  bill.disabled = admin;
+  if (admin) bill.checked = false;
+  else if (wasAdmin) bill.checked = true;
+}
+
+function updateSelects() {
+  const options = {
+    "#lt-project": projectOptions, "#sc-project": projectOptions,
+    "#lt-task": taskOptions, "#sc-task": taskOptions, "#lt-employee": employeeOptions,
+  };
+  for (const [id, make] of Object.entries(options)) {
     const sel = $(id);
     if (!sel) continue;
     const cur = sel.value;
-    sel.replaceChildren(...projectOptions());
+    sel.replaceChildren(...make());
     if ([...sel.options].some((o) => o.value === cur)) sel.value = cur;
   }
+  setDefaultEmployee();
 }
 
 // ---- Log Time ----
@@ -142,8 +178,9 @@ function renderLog() {
   $("#view-log").replaceChildren(
     el("h2", {}, "Log Time"),
     field("Date", el("input", { type: "date", value: todayISO(), id: "lt-date" })),
-    field("Project", el("select", { id: "lt-project" }, ...projectOptions())),
-    field("Task", el("select", { id: "lt-task" }, ...taskOptions())),
+    field("Employee", el("select", { id: "lt-employee" }, ...employeeOptions())),
+    field("Project", el("select", { id: "lt-project", onchange: applyAdmin }, ...projectOptions())),
+    field("Task", el("select", { id: "lt-task", onchange: applyAdmin }, ...taskOptions())),
     field("Hours", el("input", { type: "number", inputmode: "decimal", step: "0.25", min: "0", id: "lt-hours", placeholder: "0" })),
     field("Miles", el("input", { type: "number", inputmode: "decimal", step: "1", min: "0", id: "lt-miles", placeholder: "0" })),
     field("Per-diem nights", el("input", { type: "number", inputmode: "numeric", step: "1", min: "0", id: "lt-perdiem", placeholder: "0" })),
@@ -156,16 +193,19 @@ function renderLog() {
     el("div", { class: "form-msg", id: "lt-msg" }),
     el("button", { class: "save", onclick: saveTime }, "Save entry"),
   );
+  setDefaultEmployee();
 }
 
 async function saveTime() {
   const project = $("#lt-project").value;
   const hours = $("#lt-hours").value;
+  const employee = $("#lt-employee").value;
+  if (!employee) return flash($("#lt-msg"), "Pick your name.", false);
   if (!project) return flash($("#lt-msg"), "Pick a project.", false);
   if (!hours || Number(hours) <= 0) return flash($("#lt-msg"), "Enter hours.", false);
   const p = PROJECTS.find((x) => x.name === project);
   await db.addOutbox({ kind: "timelog", payload: {
-    date: $("#lt-date").value, project, client: p ? p.client : "",
+    employee, date: $("#lt-date").value, project, client: p ? p.client : "",
     taskType: $("#lt-task").value, hours, mileage: $("#lt-miles").value,
     perDiemNights: $("#lt-perdiem").value, billable: $("#lt-billable").checked,
     equipment: $("#lt-equip").value, wo: $("#lt-wo").value, notes: $("#lt-notes").value,
@@ -296,7 +336,7 @@ function rowCard(r) {
     el("div", { class: "card-top" },
       el("span", { class: "card-proj" }, r.project || "(no project)"),
       el("span", { class: "card-date" }, fmtDate(r.date))),
-    el("div", { class: "card-sub" }, `${r.task || ""} · ${r.hours || 0} hr`),
+    el("div", { class: "card-sub" }, [r.employee, r.task, `${r.hours || 0} hr`].filter(Boolean).join(" · ")),
     el("div", { class: "chips" }, bill, rep,
       r.invoice ? el("span", { class: "chip invoiced" }, `Invoiced ${r.invoice}`) : null),
   );

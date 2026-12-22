@@ -31,28 +31,38 @@ export function clean(s) {
     .replace(/…/g, "...");
 }
 
-// Time Log PATCH ops for a given 1-based sheet row.
-// Skips G/L/M/O/Q (formulas), R (Invoice# — blank = unbilled), S/T (blank in v1).
+const isAdmin = (e) => e.project === CONFIG.adminProject || e.taskType === CONFIG.adminTask;
+
+// Time Log PATCH for a given 1-based sheet row, as ONE request so two phones can never
+// interleave halves of two entries on the same row. Graph ignores `null` cells, which is
+// how the formulas (G/L/M/O/Q), R (Invoice #, blank = unbilled) and S/T are left alone.
 export function timeLogWrites(row, e) {
+  const _ = null;
   return [
-    { range: `A${row}:F${row}`, values: [[
-      dateToSerial(e.date), clean(e.project), clean(e.client),
-      clean(e.taskType), num(e.hours), e.billable ? "Y" : "N",
-    ]] },
-    { range: `H${row}:K${row}`, values: [[
+    { range: `A${row}:U${row}`, values: [[
+      dateToSerial(e.date), clean(e.project), clean(e.client), clean(e.taskType), num(e.hours),
+      e.billable ? "Y" : "N", _,
       num(e.mileage), num(e.perDiemNights), clean(e.equipment), clean(e.notes),
+      _, _, isAdmin(e) ? "N/A" : e.reportSubmitted ? "Yes" : "No",
+      _, clean(e.wo), _, _, _, _, clean(e.employee),
     ]] },
-    { range: `N${row}`, values: [[ e.reportSubmitted ? "Yes" : "No" ]] },
-    { range: `P${row}`, values: [[ clean(e.wo) ]] },
   ];
+}
+
+// Did our entry survive on its row? (Another phone may have written the same row.)
+// `v` is that row's values from column A.
+export function rowIsOurs(kind, v, p) {
+  if (!v || Number(v[0]) !== dateToSerial(p.date)) return false;
+  if (kind === "calendar") return v[2] === clean(p.project) && v[4] === clean(p.task) && v[5] === clean(p.notes);
+  return v[1] === clean(p.project) && v[3] === clean(p.taskType) && Number(v[4]) === num(p.hours) && v[20] === clean(p.employee);
 }
 
 // Calendar PATCH ops. Skips B (Day) and D (Client) — both formulas.
 export function calendarWrites(row, c) {
   return [
-    { range: `A${row}`, values: [[ dateToSerial(c.date) ]] },
-    { range: `C${row}`, values: [[ clean(c.project) ]] },
-    { range: `E${row}:F${row}`, values: [[ clean(c.task), clean(c.notes) ]] },
+    { range: `A${row}:F${row}`, values: [[
+      dateToSerial(c.date), null, clean(c.project), null, clean(c.task), clean(c.notes),
+    ]] },
   ];
 }
 

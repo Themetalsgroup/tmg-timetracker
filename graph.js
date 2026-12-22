@@ -3,6 +3,8 @@ import { CONFIG } from "./config.js";
 import * as db from "./db.js";
 
 const BASE = "https://graph.microsoft.com/v1.0";
+const DRIVE = `${BASE}/drives/${CONFIG.driveId}`;
+const ID_KEY = "fileId-sharepoint"; // new key so ids cached from the old OneDrive copy are ignored
 
 async function gfetch(token, url, opts = {}) {
   const res = await fetch(url, {
@@ -28,17 +30,17 @@ async function gfetch(token, url, opts = {}) {
 // Pass { force: true } to bypass the cache and re-resolve from the path.
 export async function fileId(token, { force = false } = {}) {
   if (!force) {
-    const cached = await db.getCache("fileId");
+    const cached = await db.getCache(ID_KEY);
     if (cached) return cached;
   }
   const path = CONFIG.workbookPath.split("/").map(encodeURIComponent).join("/");
-  const item = await gfetch(token, `${BASE}/me/drive/root:${path}`);
-  await db.setCache("fileId", item.id);
+  const item = await gfetch(token, `${DRIVE}/root:${path}`);
+  await db.setCache(ID_KEY, item.id);
   return item.id;
 }
 
 // Drop the cached id so the next call re-resolves from the path.
-export const invalidateFileId = () => db.delCache("fileId");
+export const invalidateFileId = () => db.delCache(ID_KEY);
 
 // Run a workbook operation with a self-healing file id.
 //
@@ -68,7 +70,7 @@ export async function withWorkbook(token, fn) {
   }
 }
 
-const wb = (id) => `${BASE}/me/drive/items/${id}/workbook`;
+const wb = (id) => `${DRIVE}/items/${id}/workbook`;
 const ws = (name) => `worksheets('${encodeURIComponent(name)}')`;
 
 export async function readRange(token, id, sheetName, address) {
