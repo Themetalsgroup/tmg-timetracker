@@ -156,6 +156,18 @@ function applyAdmin(e) {
   bill.disabled = admin;
   if (admin) bill.checked = false;
   else if (wasAdmin) bill.checked = true;
+  showLump();
+}
+
+// Lump sum jobs: remind them to log real hours, and let Chuck enter the fee.
+function showLump() {
+  const p = PROJECTS.find((x) => x.name === $("#lt-project").value);
+  const lump = !!(p && p.lump);
+  $("#lt-lump").hidden = !lump;
+  const show = CONFIG.feeEntryBy.includes(signedInEmployee()) &&
+    (lump || CONFIG.feeTasks.includes($("#lt-task").value));
+  $("#lt-fee-box").hidden = !show;
+  if (!show) $("#lt-fee").value = "";
 }
 
 function updateSelects() {
@@ -181,7 +193,10 @@ function renderLog() {
     field("Employee", el("select", { id: "lt-employee" }, ...employeeOptions())),
     field("Project", el("select", { id: "lt-project", onchange: applyAdmin }, ...projectOptions())),
     field("Task", el("select", { id: "lt-task", onchange: applyAdmin }, ...taskOptions())),
+    el("p", { class: "note", id: "lt-lump", hidden: "hidden" }, "Lump sum job. Log your actual hours."),
     field("Hours", el("input", { type: "number", inputmode: "decimal", step: "0.25", min: "0", id: "lt-hours", placeholder: "0" })),
+    el("div", { id: "lt-fee-box", hidden: "hidden" },
+      field("Fixed fee to bill ($)", el("input", { type: "number", inputmode: "decimal", step: "0.01", min: "0", id: "lt-fee", placeholder: "Only on one entry per billing" }))),
     field("Miles", el("input", { type: "number", inputmode: "decimal", step: "1", min: "0", id: "lt-miles", placeholder: "0" })),
     field("Per-diem nights", el("input", { type: "number", inputmode: "numeric", step: "1", min: "0", id: "lt-perdiem", placeholder: "0" })),
     el("label", { class: "field field-row" },
@@ -209,7 +224,7 @@ async function saveTime() {
     taskType: $("#lt-task").value, hours, mileage: $("#lt-miles").value,
     perDiemNights: $("#lt-perdiem").value, billable: $("#lt-billable").checked,
     equipment: $("#lt-equip").value, wo: $("#lt-wo").value, notes: $("#lt-notes").value,
-    reportSubmitted: false,
+    fee: $("#lt-fee").value, reportSubmitted: false,
   } });
   await bumpPending();
   renderLog();

@@ -39,12 +39,13 @@ const isAdmin = (e) => e.project === CONFIG.adminProject || e.taskType === CONFI
 export function timeLogWrites(row, e) {
   const _ = null;
   return [
-    { range: `A${row}:U${row}`, values: [[
+    { range: `A${row}:V${row}`, values: [[
       dateToSerial(e.date), clean(e.project), clean(e.client), clean(e.taskType), num(e.hours),
       e.billable ? "Y" : "N", _,
       num(e.mileage), num(e.perDiemNights), clean(e.equipment), clean(e.notes),
       _, _, isAdmin(e) ? "N/A" : e.reportSubmitted ? "Yes" : "No",
       _, clean(e.wo), _, _, _, _, clean(e.employee),
+      num(e.fee) > 0 ? num(e.fee) : "", // "" not null: clears a fee left by a phone we overwrote
     ]] },
   ];
 }

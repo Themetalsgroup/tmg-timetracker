@@ -5,8 +5,9 @@
 // forever until the version string changes; `activate` deletes every cache whose key isn't
 // the current one, which is what forces the new files onto already-installed phones.
 // v5 -> v6: stale-workbook-id fix (graph.js/sync.js/db.js), task list + project filter (config.js/sync.js).
+// v9 -> v10: lump sum jobs (actual hours + fixed fee column).
 // v6 -> v9: SharePoint workbook, Employee column, live lists, two-phone row check.
-const CACHE = "tmg-tt-v9";
+const CACHE = "tmg-tt-v10";
 const ASSETS = [
   "./", "index.html", "style.css",
   "app.js", "config.js", "models.js", "db.js", "auth.js", "graph.js", "sync.js",

@@ -29,6 +29,11 @@ export const CONFIG = {
   adminProject: "Admin",
   adminTask: "Admin (Nonbillable)",
 
+  // Lump sum jobs (Projects "Billing Type") log actual hours; the fee goes in its own column,
+  // once per billing. Only these people see the fee box, for lump sum jobs and these tasks.
+  feeEntryBy: ["Chuck"],
+  feeTasks: ["WQT", "WPS/PQR"],
+
   // FALLBACKS ONLY, used until the first sync. The live lists come from the workbook's
   // Lists sheet (A = task types, C = employees), so add new ones there, not here.
   // Graph PATCH bypasses Excel's data validation, so these must match it exactly.

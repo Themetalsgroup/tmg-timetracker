@@ -17,10 +17,10 @@ const isActive = (status) => String(status ?? "").trim().toLowerCase() === "acti
 export async function refreshProjects() {
   const token = await getToken();
   const projects = await graph.withWorkbook(token, async (id) => {
-    const rows = await graph.readRange(token, id, CONFIG.sheets.projects, "A4:D200");
+    const rows = await graph.readRange(token, id, CONFIG.sheets.projects, "A4:L200");
     return rows
       .filter((r) => r[0] !== "" && r[0] != null && isActive(r[3]))
-      .map((r) => ({ name: r[0], number: r[1] ?? "", client: r[2] ?? "" }));
+      .map((r) => ({ name: r[0], number: r[1] ?? "", client: r[2] ?? "", lump: r[11] === "Lump Sum" }));
   });
   await db.setCache("projects", projects);
   return projects;
