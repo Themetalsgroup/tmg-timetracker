@@ -91,7 +91,7 @@ function renderBanner() {
   b.className = `banner ${cls}`;
   b.replaceChildren(
     el("span", { class: "banner-msg" }, msg),
-    action ? el("button", { class: "banner-btn", onclick: action.fn }, action.label) : null,
+    ...(action ? [el("button", { class: "banner-btn", onclick: action.fn }, action.label)] : []),
   );
 }
 
