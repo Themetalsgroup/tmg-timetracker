@@ -38,7 +38,13 @@ main { padding: 14px; max-width: 560px; margin: 0 auto; }
 .field textarea { resize: vertical; }
 
 .field-row { flex-direction: row; align-items: center; justify-content: space-between; }
-.field-row input[type=checkbox] { width: 30px; height: 30px; flex: none; }
+.field-row input[type=checkbox] {
+  width: 34px; height: 34px; flex: none; padding: 0; border-radius: 9px;
+  display: grid; place-content: center;
+}
+.field-row input[type=checkbox]:checked { background: var(--accent-2); border-color: var(--accent-2); }
+.field-row input[type=checkbox]:checked::after { content: "\2713"; color: #00131c; font-size: 22px; font-weight: 800; line-height: 1; }
+.field-row input[type=checkbox]:disabled { opacity: .45; }
 
 .save {
   width: 100%; padding: 16px; margin-top: 8px;
